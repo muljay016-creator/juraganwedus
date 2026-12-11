@@ -178,9 +178,15 @@ body[data-hover=zoom] .pc:hover,body[data-hover=zoom] .pkc:hover{transform:none}
 <a class="wa" id="fw" aria-label="Chat WhatsApp" data-wa target="_blank" rel="noopener"><svg class="i f" aria-hidden="true"><use href="#i-wa"/></svg> <span data-s="wa_label">WhatsApp</span></a>
 <button class="bt" id="bt" aria-label="Kembali ke atas"><svg class="i" aria-hidden="true"><use href="#i-up"/></svg></button>
 <div class="modal" id="md" role="dialog" aria-modal="true"><div class="mbox" id="mx"></div></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+ 
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
 <script>
-const db=supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_ANON_KEY);
+if (!firebase.apps.length) {
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+}
+const db = firebase.firestore();
 const $=i=>document.getElementById(i),rp=n=>"Rp"+Number(n).toLocaleString("id-ID");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const S={};let P=[],M=[],C=[],cat="";
@@ -188,7 +194,6 @@ const on=(k,d=true)=>S[k]===undefined||S[k]===""?d:S[k]!=="0";
 const ICN=new Set(['leaf', 'moon', 'gift', 'clipboard', 'camera', 'truck', 'message', 'wallet', 'package', 'star', 'sparkles', 'heart', 'shield', 'pin', 'phone', 'clock', 'tag', 'check', 'award', 'users', 'calendar', 'home', 'sliders', 'grid', 'image', 'help', 'file', 'search', 'x', 'eye', 'arrow', 'checkc', 'alert', 'ext', 'bell', 'palette', 'type']),EM={"🐐":"leaf","🌙":"moon","🎉":"gift","📋":"clipboard","📸":"camera","🚚":"truck","💬":"message","💰":"wallet","📦":"package","⭐":"star","✨":"sparkles","❤️":"heart","🛡️":"shield","📍":"pin","☎️":"phone"};
 const ic=(n,c="")=>`<svg class="i ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const ico=v=>{v=(v||"").trim();const n=ICN.has(v)?v:EM[v];return n?ic(n):esc(v)};
-
 const SEC=["cat","calculator","catalog","packages","about","gallery","testimonials","steps","why","faq","cta"],DO={cat:10,calculator:20,catalog:30,packages:40,about:50,gallery:60,testimonials:70,steps:80,why:90,faq:100,cta:110};
 const url=u=>/^https?:\/\//.test(u||"")?esc(u):"#";
 const wa=t=>`https://wa.me/${(S.wa||"").replace(/\D/g,"")}?text=${encodeURIComponent(t)}`;
@@ -199,29 +204,38 @@ const fill=(t,v)=>Object.entries(v).reduce((a,[k,x])=>a.replaceAll("{"+k+"}",x??
 const brand=()=>S.brand_name||"JURAGAN";
 const msg=p=>fill(S.wa_template||DEF,{nama:p.name,kode:p.code,jenis:p.breed||"-",bobot:wt(p)||"-",harga:rp(p.price),brand:brand()});
 const pkgMsg=p=>{const t=p.msg_type||"default",tpl=t==="custom"&&p.wa_message?p.wa_message:t==="sell"?(S.wa_sell_template||DEF_SELL):t==="bulk"?(S.wa_bulk_template||DEF_BULK):(S.wa_package_template||DEF_PKG);return fill(tpl,{paket:p.name,harga:p.price_text||"",brand:brand()})};
-const get=(t,f=x=>x)=>f(db.from(t).select("*")).then(r=>r.data||[],()=>[]);
+
+function applyFilter(rows,opts={}){
+  let out=rows.slice();
+  if(opts.where){
+    out=out.filter(r=>Object.entries(opts.where).every(([k,v])=>r[k]===v));
+  }
+  if(opts.orderBy){
+    const {field,dir="asc"}=opts.orderBy;
+    const mul=dir==="desc"?-1:1;
+    out.sort((a,b)=>{
+      const av=a[field]??"",bv=b[field]??"";
+      if(typeof av==="number"&&typeof bv==="number")return(av-bv)*mul;
+      return String(av).localeCompare(String(bv),"id")*mul;
+    });
+  }
+  return out;
+}
+
+const get=(col,opts={})=>db.collection(col).get().then(snap=>{
+  const rows=snap.docs.map(d=>({id:d.id,...d.data()}));
+  return applyFilter(rows,opts);
+}).catch(()=>[]);
+
 const tags=p=>[p.category,p.gender,wt(p),p.age&&"Umur "+p.age,p.breed].filter(Boolean).map(t=>`<span>${esc(t)}</span>`).join("");
 const priceH=p=>on("show_price")?`${p.price_old>p.price?`<s class="old">${rp(p.price_old)}</s>`:""}${rp(p.price)}`:"Hubungi untuk harga";
 function openM(h,one){$("mx").className="mbox"+(one?" one":"");$("mx").innerHTML=h;$("md").classList.add("o")}
 function closeM(){$("md").classList.remove("o");$("mx").innerHTML=""}
 $("md").onclick=e=>{if(e.target===$("md")||e.target.closest(".cl"))closeM();const t=e.target.closest(".th img");if(t){$("big").innerHTML=`<img src="${t.dataset.u}" alt="Foto kambing">`;document.querySelectorAll(".th img").forEach(i=>i.classList.toggle("on",i===t))}};
 addEventListener("keydown",e=>e.key==="Escape"&&closeM());
-function openP(id){const p=P.find(x=>x.id===id);if(!p)return;
- const im=M.filter(m=>m.product_id===id&&m.media_type==="image").map(m=>m.url);if(!im.length&&p.image_url)im.push(p.image_url);
- const vd=M.filter(m=>m.product_id===id&&m.media_type==="video"),x=p.stock<=0;
- openM(`<div class="mg"><div id="big">${im[0]?`<img src="${esc(im[0])}" alt="Foto ${esc(p.name)}">`:'<div class="ph0 big">'+ic("image")+'<span>Foto segera hadir</span></div>'}</div>${im.length>1?`<div class="th">${im.map((u,i)=>`<img src="${esc(u)}" data-u="${esc(u)}" alt="Foto ${i+1}" class="${i?"":"on"}">`).join("")}</div>`:""}${vd.map(v=>`<video src="${esc(v.url)}" controls preload="none" playsinline></video>`).join("")}</div>
- <div class="mi"><button class="cl" aria-label="Tutup">${ic("x")}</button><span class="code">${esc(p.code)}${p.badge?" · "+esc(p.badge):""}</span><h3 style="font-size:26px">${esc(p.name)}</h3><div class="tags">${tags(p)}</div><p style="margin:0;color:var(--mut);white-space:pre-line">${esc(p.description||"")}</p>${p.location?`<p style="margin:0;font-size:14px">${ic("pin")} ${esc(p.location)}</p>`:""}<div class="price">${priceH(p)}</div><a class="btn" style="background:var(--pri);border-color:var(--pri);color:#fff;justify-content:center" ${x?'aria-disabled="true" style="opacity:.4;pointer-events:none"':`href="${wa(msg(p))}" target="_blank" rel="noopener"`}>${x?"Stok habis":"Pesan via WhatsApp"}</a></div>`)}
-function card(p,i=0){const x=p.stock<=0,low=!x&&p.stock<=3,sp=[];
- if(on("card_show_specs")){if(wt(p))sp.push(["Bobot",wt(p)]);if(p.age)sp.push(["Umur",p.age]);if(p.gender)sp.push(["Kelamin",p.gender])}
- const disc=p.price_old>p.price?Math.round((1-p.price/p.price_old)*100):0;
- const price=on("show_price")?`${on("card_show_price_old")&&disc?`<span class="pold"><s>${rp(p.price_old)}</s><span class="pdisc">-${disc}%</span></span>`:""}<span class="pnow">${rp(p.price)}</span>`:'<span class="pnow ask">Hubungi untuk harga</span>';
- return `<article class="pc" data-id="${p.id}" style="--i:${i}"><div class="pm">${p.image_url?`<div class="pim" role="img" aria-label="Foto ${esc(p.name)}" style="background-image:url('${esc(p.image_url)}')"></div>`:`<div class="ph0">${ic("image")}<span>Foto segera hadir</span></div>`}${on("card_show_status")?`<span class="pst ${x?"x":""}"><i></i>${x?"Habis":"Tersedia"}</span>`:""}${on("card_show_badge")&&p.badge?`<span class="pbd">${esc(p.badge)}</span>`:""}${on("card_show_category")?`<span class="pcat">${esc(p.category)}</span>`:""}</div>
- <div class="pb">${on("card_show_code")?`<span class="pcode">${esc(p.code)}</span>`:""}<h3 class="pn">${esc(p.name)}</h3>${on("card_show_breed")&&p.breed?`<span class="pbr">Ras ${esc(p.breed)}</span>`:""}${sp.length?`<div class="psp">${sp.map(t=>`<div><small>${t[0]}</small><b>${esc(t[1])}</b></div>`).join("")}</div>`:""}${on("card_show_desc",false)&&p.description?`<p class="pdesc">${esc(p.description)}</p>`:""}${on("card_show_location")&&p.location?`<span class="ploc">${ic("pin")}${esc(p.location)}</span>`:""}<div class="ppr">${price}</div>${on("card_show_stock")&&low?`<span class="pstk">Sisa ${p.stock} ekor</span>`:""}${on("card_show_wa")?`<a class="pwa" ${x?'aria-disabled="true"':`href="${wa(msg(p))}" target="_blank" rel="noopener"`}>${ic("wa","f")} ${x?"Stok habis":esc(S.card_btn_label||"Pesan via WhatsApp")}</a>`:""}</div></article>`}
-function draw(){
- const q=$("q").value.toLowerCase(),g=$("fg").value,s=$("fs").value;
- const l=P.filter(p=>(!q||(p.name+p.code+(p.breed||"")).toLowerCase().includes(q))&&(!cat||p.category===cat)&&(!g||p.gender===g)).sort((a,b)=>(+!!b.featured)-(+!!a.featured)||(s==="asc"?a.price-b.price:b.price-a.price));
- $("grid").innerHTML=l.length?l.map(card).join(""):`<div class="empty">${P.length?"Tidak ada kambing yang cocok. Coba ubah filter.":"Katalog sedang diperbarui. Hubungi kami via WhatsApp untuk stok terbaru."}</div>`;
-}
+function openP(id){const p=P.find(x=>x.id===id);if(!p)return; const im=M.filter(m=>m.product_id===id&&m.media_type==="image").map(m=>m.url);if(!im.length&&p.image_url)im.push(p.image_url); const vd=M.filter(m=>m.product_id===id&&m.media_type==="video"),x=p.stock<=0; openM(`<div class="mg"><div id="big">${im[0]?`<img src="${esc(im[0])}" alt="Foto ${esc(p.name)}">`:'<div class="ph0 big">'+ic("image")+'<span>Foto segera hadir</span></div>'}</div>${im.length>1?`<div class="th">${im.map((u,i)=>`<img src="${esc(u)}" data-u="${esc(u)}" alt="Foto ${i+1}" class="${i?"":"on"}">`).join("")}</div>`:""}${vd.map(v=>`<video src="${esc(v.url)}" controls preload="none" playsinline></video>`).join("")}</div> <div class="mi"><button class="cl" aria-label="Tutup">${ic("x")}</button><span class="code">${esc(p.code)}${p.badge?" · "+esc(p.badge):""}</span><h3 style="font-size:26px">${esc(p.name)}</h3><div class="tags">${tags(p)}</div><p style="margin:0;color:var(--mut);white-space:pre-line">${esc(p.description||"")}</p>${p.location?`<p style="margin:0;font-size:14px">${ic("pin")} ${esc(p.location)}</p>`:""}<div class="price">${priceH(p)}</div><a class="btn" style="background:var(--pri);border-color:var(--pri);color:#fff;justify-content:center" ${x?'aria-disabled="true" style="opacity:.4;pointer-events:none"':`href="${wa(msg(p))}" target="_blank" rel="noopener"`}>${x?"Stok habis":"Pesan via WhatsApp"}</a></div>`)}
+function card(p,i=0){const x=p.stock<=0,low=!x&&p.stock<=3,sp=[]; if(on("card_show_specs")){if(wt(p))sp.push(["Bobot",wt(p)]);if(p.age)sp.push(["Umur",p.age]);if(p.gender)sp.push(["Kelamin",p.gender])} const disc=p.price_old>p.price?Math.round((1-p.price/p.price_old)*100):0; const price=on("show_price")?`${on("card_show_price_old")&&disc?`<span class="pold"><s>${rp(p.price_old)}</s><span class="pdisc">-${disc}%</span></span>`:""}<span class="pnow">${rp(p.price)}</span>`:'<span class="pnow ask">Hubungi untuk harga</span>'; return `<article class="pc" data-id="${p.id}" style="--i:${i}"><div class="pm">${p.image_url?`<div class="pim" role="img" aria-label="Foto ${esc(p.name)}" style="background-image:url('${esc(p.image_url)}')"></div>`:`<div class="ph0">${ic("image")}<span>Foto segera hadir</span></div>`}${on("card_show_status")?`<span class="pst ${x?"x":""}"><i></i>${x?"Habis":"Tersedia"}</span>`:""}${on("card_show_badge")&&p.badge?`<span class="pbd">${esc(p.badge)}</span>`:""}${on("card_show_category")?`<span class="pcat">${esc(p.category)}</span>`:""}</div> <div class="pb">${on("card_show_code")?`<span class="pcode">${esc(p.code)}</span>`:""}<h3 class="pn">${esc(p.name)}</h3>${on("card_show_breed")&&p.breed?`<span class="pbr">Ras ${esc(p.breed)}</span>`:""}${sp.length?`<div class="psp">${sp.map(t=>`<div><small>${t[0]}</small><b>${esc(t[1])}</b></div>`).join("")}</div>`:""}${on("card_show_desc",false)&&p.description?`<p class="pdesc">${esc(p.description)}</p>`:""}${on("card_show_location")&&p.location?`<span class="ploc">${ic("pin")}${esc(p.location)}</span>`:""}<div class="ppr">${price}</div>${on("card_show_stock")&&low?`<span class="pstk">Sisa ${p.stock} ekor</span>`:""}${on("card_show_wa")?`<a class="pwa" ${x?'aria-disabled="true"':`href="${wa(msg(p))}" target="_blank" rel="noopener"`}>${ic("wa","f")} ${x?"Stok habis":esc(S.card_btn_label||"Pesan via WhatsApp")}</a>`:""}</div></article>`}
+function draw(){const q=$("q").value.toLowerCase(),g=$("fg").value,s=$("fs").value; const l=P.filter(p=>(!q||(p.name+p.code+(p.breed||"")).toLowerCase().includes(q))&&(!cat||p.category===cat)&&(!g||p.gender===g)).sort((a,b)=>(+!!b.featured)-(+!!a.featured)||(s==="asc"?a.price-b.price:b.price-a.price)); $("grid").innerHTML=l.length?l.map(card).join(""):`<div class="empty">${P.length?"Tidak ada kambing yang cocok. Coba ubah filter.":"Katalog sedang diperbarui. Hubungi kami via WhatsApp untuk stok terbaru."}</div>`; }
 function setCat(c){cat=c;document.querySelectorAll(".chip").forEach(b=>b.classList.toggle("on",b.dataset.c===c));draw()}
 $("chips").onclick=e=>{const b=e.target.closest(".chip");if(b)setCat(b.dataset.c)};
 $("cats").onclick=e=>{const b=e.target.closest(".cat");if(b){setCat(b.dataset.c);$("katalog").scrollIntoView()}};
@@ -229,57 +243,72 @@ $("cats").onclick=e=>{const b=e.target.closest(".cat");if(b){setCat(b.dataset.c)
 $("grid").onclick=e=>{const a=e.target.closest("[data-id]");if(a&&on("card_click_detail")&&!e.target.closest("a"))openP(a.dataset.id)};
 $("pk").onclick=e=>{const b=e.target.closest("[data-more]");if(b){const c=b.closest(".pkc");c.classList.toggle("open");b.textContent=c.classList.contains("open")?"Tampilkan lebih sedikit":"Lihat semua ("+c.querySelectorAll(".pkf li").length+")"}};
 const bt=$("bt");addEventListener("scroll",()=>bt.classList.toggle("on",scrollY>700),{passive:true});bt.onclick=()=>scrollTo({top:0,behavior:"smooth"});
-$("bg").oninput=()=>{const b=+$("bg").value;if(!b){$("cr").innerHTML="";return}
- const l=P.filter(p=>p.stock>0&&p.price<=b).sort((a,c)=>c.price-a.price).slice(0,4);
- $("cr").innerHTML=l.length?l.map(p=>`<a href="${wa(msg(p))}" target="_blank" rel="noopener"><b>${esc(p.name)}</b>${[p.gender,wt(p)].filter(Boolean).join(", ")}<br>${rp(p.price)}</a>`).join(""):'<p style="grid-column:1/-1;color:var(--mut)">Belum ada kambing sesuai anggaran ini. Hubungi kami untuk pilihan lain.</p>'};
+$("bg").oninput=()=>{const b=+$("bg").value;if(!b){$("cr").innerHTML="";return} const l=P.filter(p=>p.stock>0&&p.price<=b).sort((a,c)=>c.price-a.price).slice(0,4); $("cr").innerHTML=l.length?l.map(p=>`<a href="${wa(msg(p))}" target="_blank" rel="noopener"><b>${esc(p.name)}</b>${[p.gender,wt(p)].filter(Boolean).join(", ")}<br>${rp(p.price)}</a>`).join(""):'<p style="grid-column:1/-1;color:var(--mut)">Belum ada kambing sesuai anggaran ini. Hubungi kami untuk pilihan lain.</p>'};
 $("mb").onclick=()=>$("lk").classList.toggle("o");$("lk").onclick=()=>$("lk").classList.remove("o");
 const hd=$("hd"),sc=()=>hd.classList.toggle("s",scrollY>30),hh=()=>document.documentElement.style.setProperty("--hh",hd.offsetHeight+"px");
 addEventListener("scroll",sc,{passive:true});addEventListener("resize",hh);sc();$("yr").textContent=new Date().getFullYear();
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}}),{threshold:.1});
+
 function init([st,pr,md,pk,ts,gl,fq,ct,hl]){
- st.forEach(r=>S[r.key]=r.value);P=pr;M=md;C=ct;const R=document.documentElement.style,tx=S.hero_title||"";
- if(S.color_primary){R.setProperty("--pri",S.color_primary);R.setProperty("--dk",`color-mix(in srgb,${S.color_primary} 65%,black)`)}if(S.color_accent)R.setProperty("--acc",S.color_accent);
- document.querySelectorAll("[data-s]").forEach(e=>{if(S[e.dataset.s])e.textContent=S[e.dataset.s]});
- if(tx)$("ht").innerHTML=esc(tx).replace(/\*(.+?)\*/g,"<em>$1</em>");
- document.title=(S.brand_name||"JURAGAN")+" — "+(S.tagline||tx.replace(/\*/g,""));
- if(S.meta_description)document.querySelector('meta[name="description"]').content=S.meta_description;
- const bi=(S.brand_icon||"").trim(),mk=/^[\p{L}\p{N}]{1,2}$/u.test(bi)?bi:(S.brand_name||"J")[0].toUpperCase();$("lg").innerHTML=S.logo_url?`<img src="${esc(S.logo_url)}" alt="Logo">`:esc(mk);
- $("q").hidden=!on("catalog_search");$("fg").hidden=!on("catalog_filter_gender");$("fs").hidden=!on("catalog_sort");$("chips").hidden=!on("catalog_chips");
- $("grid").style.setProperty("--cw",{kecil:"220px",sedang:"260px",besar:"320px"}[S.catalog_size]||"260px");
- document.querySelector("#lk .cta").hidden=!on("nav_wa");
- const rd={tajam:["10px","10px"],sedang:["18px","14px"],bulat:["26px","999px"]}[S.radius||"sedang"]||["18px","14px"];R.setProperty("--r",rd[0]);R.setProperty("--rb",rd[1]);R.setProperty("--pr",S.card_ratio||"4/3");
- document.body.dataset.anim=S.anim_reveal||"naik";document.body.dataset.hover=S.card_hover||"angkat";$("hero").querySelector(".wave").hidden=!on("hero_wave");$("bt").hidden=!on("back_top");$("fw").className="wa "+(S.wa_float_style==="label"?"label":"bulat");
- if(S.announce_on==="1"&&S.announce_text){$("ann").hidden=false;$("ann").innerHTML=/^https?:\/\//.test(S.announce_link||"")?`<a href="${url(S.announce_link)}" target="_blank" rel="noopener">${esc(S.announce_text)}</a>`:esc(S.announce_text)}
- if(S.hero_image)$("hero").style.background=`linear-gradient(160deg,color-mix(in srgb,var(--pri) 86%,transparent),color-mix(in srgb,var(--dk) 94%,transparent)),url('${esc(S.hero_image)}') center/cover`;
- if(S.hero_card==="0"){$("hc").hidden=true;$("hg").classList.add("one")}
- const hi=wa(fill(S.wa_greeting||DEF_GREET,{brand:brand()}));document.querySelectorAll("[data-wa]").forEach(a=>a.href=hi);$("fw").hidden=S.floating_wa==="0";
- $("ad").textContent=S.address||"";$("hr").textContent=S.hours?"Jam buka: "+S.hours:"";$("fn").textContent=S.footer_note||"";
- $("soc").innerHTML=[["instagram","Instagram"],["tiktok","TikTok"],["facebook","Facebook"],["youtube","YouTube"]].filter(k=>/^https?:\/\//.test(S[k[0]]||"")).map(k=>`<a href="${url(S[k[0]])}" target="_blank" rel="noopener">${k[1]}</a>`).join("");
- if(/^https?:\/\//.test(S.maps_link||""))$("mpl").innerHTML=`| <a href="${url(S.maps_link)}" target="_blank" rel="noopener">Google Maps</a>`;
- if(on("footer_map")&&/^https:\/\/www\.google\.com\/maps\/embed/.test(S.maps_embed||""))$("mpe").innerHTML=`<iframe src="${esc(S.maps_embed)}" loading="lazy" title="Lokasi peternakan" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
- $("chips").innerHTML='<button class="chip on" data-c="">Semua</button>'+C.map(c=>`<button class="chip" data-c="${esc(c.name)}">${esc(c.name)}</button>`).join("");
- $("cats").innerHTML=C.map((c,i)=>`<button class="cat c${i%3+1}" data-c="${esc(c.name)}"><span class="e">${ico(c.icon||"leaf")}</span><h3>${esc(c.name)}</h3><p>${esc(c.description||"")}</p></button>`).join("");
- draw();const av=P.filter(p=>p.stock>0);if(av.length){$("hp").textContent=rp(Math.min(...av.map(p=>p.price)));$("hs").textContent=av.reduce((a,p)=>a+p.stock,0)}
- const PT={Aqiqah:"gift",Kurban:"moon"},BL={default:"Konsultasi Paket",sell:"Jual Ternak Anda",bulk:"Tanya Harga Borongan",custom:"Hubungi Kami"},mx=+S.pkg_features_max||4;
- $("pk").style.setProperty("--pw",{kecil:"260px",sedang:"300px",besar:"360px"}[S.pkg_size]||"300px");
- $("pk").innerHTML=pk.map((p,i)=>{const fe=(p.features||"").split("\n").map(x=>x.trim()).filter(Boolean),mt=p.msg_type||"default",li=fe.map((f,j)=>`<li class="${j>=mx?"more":""}">${ic("check")}<span>${esc(f)}</span></li>`).join("");
-  return `<article class="pkc ${p.featured?"f":""}" style="--i:${i}">${p.featured&&on("pkg_show_popular")?'<span class="tag">POPULER</span>':""}<div class="pkh"><div class="pki">${ico(p.icon||PT[p.package_type]||"package")}</div><div>${on("pkg_show_type")&&p.package_type?`<span class="pkt">${esc(p.package_type)}</span>`:""}<h3>${esc(p.name)}</h3></div></div>${on("pkg_show_short")&&p.short_desc?`<p class="pks">${esc(p.short_desc)}</p>`:""}${on("pkg_show_price")?`<div class="pkp">${esc(p.price_text||"Tanyakan via WhatsApp")}</div>`:""}${on("pkg_show_features")&&fe.length?`<ul class="pkf">${li}</ul>${fe.length>mx?`<button type="button" class="pkm" data-more>Lihat semua (${fe.length})</button>`:""}`:'<div style="flex:1"></div>'}${on("pkg_show_btn")?`<a class="pkb" href="${wa(pkgMsg(p))}" target="_blank" rel="noopener">${ic("wa","f")} ${esc(p.button_label||BL[mt]||"Konsultasi Paket")}</a>`:""}</article>`}).join("");
- $("tm").innerHTML=ts.map(t=>`<div class="tc"><p>“${esc(t.content)}”</p><div>${t.photo_url?`<img src="${esc(t.photo_url)}" alt="${esc(t.customer_name)}" loading="lazy">`:`<i>${esc((t.customer_name||"?")[0].toUpperCase())}</i>`}<span><b>${esc(t.customer_name)}</b><small>${new Date(t.created_at).toLocaleDateString("id-ID",{month:"long",year:"numeric"})}</small></span></div></div>`).join("");
- $("gl").innerHTML=gl.map(g=>`<figure data-u="${esc(g.url)}" data-v="${g.media_type==="video"?1:""}">${g.media_type==="video"?`<video src="${esc(g.url)}" preload="metadata" muted></video>`:`<img src="${esc(g.url)}" alt="${esc(g.title||"Galeri")}" loading="lazy">`}${g.title?`<figcaption>${esc(g.title)}</figcaption>`:""}</figure>`).join("");
- $("gl").onclick=e=>{const f=e.target.closest("figure");if(f)openM(`<button class="cl" aria-label="Tutup">${ic("x")}</button>${f.dataset.v?`<video src="${f.dataset.u}" controls autoplay playsinline></video>`:`<img src="${f.dataset.u}" alt="Galeri">`}`,1)};
- $("fq").innerHTML=fq.map(f=>`<details><summary>${esc(f.question)}</summary><p>${esc(f.answer)}</p></details>`).join("");
- $("at").textContent=S.about_text||"";$("ai").innerHTML=[S.owner_photo,S.farm_photo].filter(Boolean).map(u=>`<img src="${esc(u)}" alt="Foto ${esc(S.brand_name||"")}" loading="lazy">`).join("");
- const W=hl.filter(h=>h.kind==="why"),T=hl.filter(h=>h.kind==="step");
- $("why").innerHTML=W.map(h=>`<div class="wy"><div class="ic">${ico(h.icon||"sparkles")}</div><h3>${esc(h.title)}</h3><p>${esc(h.body)}</p></div>`).join("");
- $("stp").innerHTML=T.map(h=>`<div class="st"><h3>${esc(h.title)}</h3><p>${esc(h.body)}</p></div>`).join("");
- const emp={cat:!C.length,packages:!pk.length,about:!S.about_text,gallery:!gl.length,testimonials:!ts.length,faq:!fq.length,why:!W.length,steps:!T.length},vis=[];
- SEC.forEach(k=>{const e=document.querySelector(`[data-sec="${k}"]`);e.hidden=S["show_"+k]==="0"||!!emp[k];e.style.order=+S["order_"+k]||DO[k];e.classList.remove("alt");if(!e.hidden)vis.push(e)});
- vis.sort((a,b)=>a.style.order-b.style.order);let n=0;vis.forEach(e=>{if(on("alt_sections")&&e.dataset.sec!=="cta"&&n++%2)e.classList.add("alt")});
- document.querySelectorAll("#lk a[href^='#']").forEach(a=>{const t=a.getAttribute("href").length>1&&document.querySelector(a.getAttribute("href"));if(t&&t.hidden)a.hidden=true});
- const T0=new Date((S.countdown_date||"")+"T00:00:00+07:00");
- if(S.show_countdown!=="0"&&S.countdown_date&&!isNaN(T0)){$("cdl").textContent=S.countdown_label||"Menuju Idul Adha";
-  const tick=()=>{const d=T0-new Date();if(d<=0){$("cdb").hidden=true;return}const v=[[Math.floor(d/864e5),"Hari"],[Math.floor(d/36e5)%24,"Jam"],[Math.floor(d/6e4)%60,"Menit"],[Math.floor(d/1e3)%60,"Detik"]];$("cd").innerHTML=v.map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join("");$("cdb").hidden=false};tick();setInterval(tick,1000)}
- hh();document.querySelectorAll(".rv").forEach(e=>io.observe(e));
+  st.forEach(r=>{
+    if(r.key){S[r.key]=r.value;}
+    else{Object.assign(S,r);}
+  });
+  P=pr;M=md;C=ct;const R=document.documentElement.style,tx=S.hero_title||"";
+  if(S.color_primary){R.setProperty("--pri",S.color_primary);R.setProperty("--dk",`color-mix(in srgb,${S.color_primary} 65%,black)`)}if(S.color_accent)R.setProperty("--acc",S.color_accent);
+  document.querySelectorAll("[data-s]").forEach(e=>{if(S[e.dataset.s])e.textContent=S[e.dataset.s]});
+  if(tx)$("ht").innerHTML=esc(tx).replace(/\*(.+?)\*/g,"<em>$1</em>");
+  document.title=(S.brand_name||"JURAGAN")+" — "+(S.tagline||tx.replace(/\*/g,""));
+  if(S.meta_description)document.querySelector('meta[name="description"]').content=S.meta_description;
+  const bi=(S.brand_icon||"").trim(),mk=/^[\p{L}\p{N}]{1,2}$/u.test(bi)?bi:(S.brand_name||"J")[0].toUpperCase();$("lg").innerHTML=S.logo_url?`<img src="${esc(S.logo_url)}" alt="Logo">`:esc(mk);
+  $("q").hidden=!on("catalog_search");$("fg").hidden=!on("catalog_filter_gender");$("fs").hidden=!on("catalog_sort");$("chips").hidden=!on("catalog_chips");
+  $("grid").style.setProperty("--cw",{kecil:"220px",sedang:"260px",besar:"320px"}[S.catalog_size]||"260px");
+  document.querySelector("#lk .cta").hidden=!on("nav_wa");
+  const rd={tajam:["10px","10px"],sedang:["18px","14px"],bulat:["26px","999px"]}[S.radius||"sedang"]||["18px","14px"];R.setProperty("--r",rd[0]);R.setProperty("--rb",rd[1]);R.setProperty("--pr",S.card_ratio||"4/3");
+  document.body.dataset.anim=S.anim_reveal||"naik";document.body.dataset.hover=S.card_hover||"angkat";$("hero").querySelector(".wave").hidden=!on("hero_wave");$("bt").hidden=!on("back_top");$("fw").className="wa "+(S.wa_float_style==="label"?"label":"bulat");
+  if(S.announce_on==="1"&&S.announce_text){$("ann").hidden=false;$("ann").innerHTML=/^https?:\/\//.test(S.announce_link||"")?`<a href="${url(S.announce_link)}" target="_blank" rel="noopener">${esc(S.announce_text)}</a>`:esc(S.announce_text)}
+  if(S.hero_image)$("hero").style.background=`linear-gradient(160deg,color-mix(in srgb,var(--pri) 86%,transparent),color-mix(in srgb,var(--dk) 94%,transparent)),url('${esc(S.hero_image)}') center/cover`;
+  if(S.hero_card==="0"){$("hc").hidden=true;$("hg").classList.add("one")}
+  const hi=wa(fill(S.wa_greeting||DEF_GREET,{brand:brand()}));document.querySelectorAll("[data-wa]").forEach(a=>a.href=hi);$("fw").hidden=S.floating_wa==="0";
+  $("ad").textContent=S.address||"";$("hr").textContent=S.hours?"Jam buka: "+S.hours:"";$("fn").textContent=S.footer_note||"";
+  $("soc").innerHTML=[["instagram","Instagram"],["tiktok","TikTok"],["facebook","Facebook"],["youtube","YouTube"]].filter(k=>/^https?:\/\//.test(S[k[0]]||"")).map(k=>`<a href="${url(S[k[0]])}" target="_blank" rel="noopener">${k[1]}</a>`).join("");
+  if(/^https?:\/\//.test(S.maps_link||""))$("mpl").innerHTML=`| <a href="${url(S.maps_link)}" target="_blank" rel="noopener">Google Maps</a>`;
+  if(on("footer_map")&&/^https:\/\/www\.google\.com\/maps\/embed/.test(S.maps_embed||""))$("mpe").innerHTML=`<iframe src="${esc(S.maps_embed)}" loading="lazy" title="Lokasi peternakan" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+  $("chips").innerHTML='<button class="chip on" data-c="">Semua</button>'+C.map(c=>`<button class="chip" data-c="${esc(c.name)}">${esc(c.name)}</button>`).join("");
+  $("cats").innerHTML=C.map((c,i)=>`<button class="cat c${i%3+1}" data-c="${esc(c.name)}"><span class="e">${ico(c.icon||"leaf")}</span><h3>${esc(c.name)}</h3><p>${esc(c.description||"")}</p></button>`).join("");
+  draw();const av=P.filter(p=>p.stock>0);if(av.length){$("hp").textContent=rp(Math.min(...av.map(p=>p.price)));$("hs").textContent=av.reduce((a,p)=>a+p.stock,0)}
+  const PT={Aqiqah:"gift",Kurban:"moon"},BL={default:"Konsultasi Paket",sell:"Jual Ternak Anda",bulk:"Tanya Harga Borongan",custom:"Hubungi Kami"},mx=+S.pkg_features_max||4;
+  $("pk").style.setProperty("--pw",{kecil:"260px",sedang:"300px",besar:"360px"}[S.pkg_size]||"300px");
+  $("pk").innerHTML=pk.map((p,i)=>{const fe=(p.features||"").split("\n").map(x=>x.trim()).filter(Boolean),mt=p.msg_type||"default",li=fe.map((f,j)=>`<li class="${j>=mx?"more":""}">${ic("check")}<span>${esc(f)}</span></li>`).join(""); return `<article class="pkc ${p.featured?"f":""}" style="--i:${i}">${p.featured&&on("pkg_show_popular")?'<span class="tag">POPULER</span>':""}<div class="pkh"><div class="pki">${ico(p.icon||PT[p.package_type]||"package")}</div><div>${on("pkg_show_type")&&p.package_type?`<span class="pkt">${esc(p.package_type)}</span>`:""}<h3>${esc(p.name)}</h3></div></div>${on("pkg_show_short")&&p.short_desc?`<p class="pks">${esc(p.short_desc)}</p>`:""}${on("pkg_show_price")?`<div class="pkp">${esc(p.price_text||"Tanyakan via WhatsApp")}</div>`:""}${on("pkg_show_features")&&fe.length?`<ul class="pkf">${li}</ul>${fe.length>mx?`<button type="button" class="pkm" data-more>Lihat semua (${fe.length})</button>`:""}`:'<div style="flex:1"></div>'}${on("pkg_show_btn")?`<a class="pkb" href="${wa(pkgMsg(p))}" target="_blank" rel="noopener">${ic("wa","f")} ${esc(p.button_label||BL[mt]||"Konsultasi Paket")}</a>`:""}</article>`}).join("");
+  $("tm").innerHTML=ts.map(t=>{
+    const dt=t.created_at?.toDate?t.created_at.toDate():new Date(t.created_at||Date.now());
+    return `<div class="tc"><p>“${esc(t.content)}”</p><div>${t.photo_url?`<img src="${esc(t.photo_url)}" alt="${esc(t.customer_name)}" loading="lazy">`:`<i>${esc((t.customer_name||"?")[0].toUpperCase())}</i>`}<span><b>${esc(t.customer_name)}</b><small>${dt.toLocaleDateString("id-ID",{month:"long",year:"numeric"})}</small></span></div></div>`;
+  }).join("");
+  $("gl").innerHTML=gl.map(g=>`<figure data-u="${esc(g.url)}" data-v="${g.media_type==="video"?1:""}">${g.media_type==="video"?`<video src="${esc(g.url)}" preload="metadata" muted></video>`:`<img src="${esc(g.url)}" alt="${esc(g.title||"Galeri")}" loading="lazy">`}${g.title?`<figcaption>${esc(g.title)}</figcaption>`:""}</figure>`).join("");
+  $("gl").onclick=e=>{const f=e.target.closest("figure");if(f)openM(`<button class="cl" aria-label="Tutup">${ic("x")}</button>${f.dataset.v?`<video src="${f.dataset.u}" controls autoplay playsinline></video>`:`<img src="${f.dataset.u}" alt="Galeri">`}`,1)};
+  $("fq").innerHTML=fq.map(f=>`<details><summary>${esc(f.question)}</summary><p>${esc(f.answer)}</p></details>`).join("");
+  $("at").textContent=S.about_text||"";$("ai").innerHTML=[S.owner_photo,S.farm_photo].filter(Boolean).map(u=>`<img src="${esc(u)}" alt="Foto ${esc(S.brand_name||"")}" loading="lazy">`).join("");
+  const W=hl.filter(h=>h.kind==="why"),T=hl.filter(h=>h.kind==="step");
+  $("why").innerHTML=W.map(h=>`<div class="wy"><div class="ic">${ico(h.icon||"sparkles")}</div><h3>${esc(h.title)}</h3><p>${esc(h.body)}</p></div>`).join("");
+  $("stp").innerHTML=T.map(h=>`<div class="st"><h3>${esc(h.title)}</h3><p>${esc(h.body)}</p></div>`).join("");
+  const emp={cat:!C.length,packages:!pk.length,about:!S.about_text,gallery:!gl.length,testimonials:!ts.length,faq:!fq.length,why:!W.length,steps:!T.length},vis=[];
+  SEC.forEach(k=>{const e=document.querySelector(`[data-sec="${k}"]`);e.hidden=S["show_"+k]==="0"||!!emp[k];e.style.order=+S["order_"+k]||DO[k];e.classList.remove("alt");if(!e.hidden)vis.push(e)});
+  vis.sort((a,b)=>a.style.order-b.style.order);let n=0;vis.forEach(e=>{if(on("alt_sections")&&e.dataset.sec!=="cta"&&n++%2)e.classList.add("alt")});
+  document.querySelectorAll("#lk a[href^='#']").forEach(a=>{const t=a.getAttribute("href").length>1&&document.querySelector(a.getAttribute("href"));if(t&&t.hidden)a.hidden=true});
+  const T0=new Date((S.countdown_date||"")+"T00:00:00+07:00");
+  if(S.show_countdown!=="0"&&S.countdown_date&&!isNaN(T0)){$("cdl").textContent=S.countdown_label||"Menuju Idul Adha"; const tick=()=>{const d=T0-new Date();if(d<=0){$("cdb").hidden=true;return}const v=[[Math.floor(d/864e5),"Hari"],[Math.floor(d/36e5)%24,"Jam"],[Math.floor(d/6e4)%60,"Menit"],[Math.floor(d/1e3)%60,"Detik"]];$("cd").innerHTML=v.map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join("");$("cdb").hidden=false};tick();setInterval(tick,1000)}
+  hh();document.querySelectorAll(".rv").forEach(e=>io.observe(e));
 }
-Promise.all([get("settings"),get("products",x=>x.eq("status","aktif")),get("product_media",x=>x.order("sort")),get("packages",x=>x.eq("active",true).order("sort")),get("testimonials",x=>x.eq("published",true).order("created_at",{ascending:false})),get("gallery",x=>x.eq("active",true).order("sort")),get("faqs",x=>x.eq("active",true).order("sort")),get("categories",x=>x.eq("active",true).order("sort")),get("highlights",x=>x.eq("active",true).order("sort"))]).then(init);
+
+Promise.all([
+  get("settings"),
+  get("products",{where:{status:"aktif"}}),
+  get("product_media",{orderBy:{field:"sort",dir:"asc"}}),
+  get("packages",{where:{active:true},orderBy:{field:"sort",dir:"asc"}}),
+  get("testimonials",{where:{published:true},orderBy:{field:"created_at",dir:"desc"}}),
+  get("gallery",{where:{active:true},orderBy:{field:"sort",dir:"asc"}}),
+  get("faqs",{where:{active:true},orderBy:{field:"sort",dir:"asc"}}),
+  get("categories",{where:{active:true},orderBy:{field:"sort",dir:"asc"}}),
+  get("highlights",{where:{active:true},orderBy:{field:"sort",dir:"asc"}})
+]).then(init);
 </script></body></html>
