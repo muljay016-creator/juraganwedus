@@ -1,0 +1,39 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Migrasi data Supabase ke Firebase</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#F1F4EE;color:#252B27;font:15px/1.55 Inter,Arial,sans-serif;padding:24px}
+.w{max-width:820px;margin:0 auto}.card{background:#fff;border:1px solid #e1e7de;border-radius:18px;padding:22px;margin-bottom:18px}
+h1{margin:0 0 6px}h3{margin:0 0 4px}label{display:block;font-weight:600;font-size:13px;margin:10px 0 4px}
+input,textarea{width:100%;padding:10px 12px;border:1.5px solid #dde3da;border-radius:12px;font:inherit}textarea{font:12px/1.4 monospace;min-height:70px}
+button{padding:11px 20px;border:0;border-radius:999px;background:#164B35;color:#fff;font-weight:700;cursor:pointer}button:disabled{opacity:.6}
+code{background:#eef3ec;padding:2px 6px;border-radius:6px;font-size:13px}.hint{color:#66726a;font-size:13px;margin:0 0 8px}
+#log{background:#10241b;color:#c9e8d3;border-radius:14px;padding:14px;font:12.5px/1.6 monospace;white-space:pre-wrap;min-height:60px}.err{color:#ff9d9d}
+</style></head><body><div class="w">
+<h1>Migrasi data: Supabase &rarr; Firebase</h1>
+<p class="hint">Halaman sementara untuk memindahkan data lama. Hapus file ini dari GitHub setelah selesai.</p>
+<div class="card"><h3>1. Masuk sebagai pemilik</h3><label>Email</label><input id="em" type="email"><label>Password</label><input id="pw" type="password"><p><button id="lg">Masuk</button> <span id="ls"></span></p></div>
+<div class="card"><h3>2. Salin data dari Supabase</h3>
+<p class="hint">Di Supabase buka <b>SQL Editor</b>, jalankan satu per satu, lalu salin isi sel hasilnya (teks JSON berawalan <code>[</code>) ke kolom yang sesuai. Lewati tabel yang kosong atau tidak ada.</p>
+<p class="hint">Contoh: <code>select json_agg(t) from products t;</code> Ganti <code>products</code> dengan nama tabel lain.</p>
+<div id="fields"></div></div>
+<div class="card"><h3>3. Impor</h3><p><button id="go" disabled>Impor semua ke Firestore</button></p><div id="log">Menunggu…</div>
+<p class="hint">Foto lama tetap memakai alamat Supabase Storage dan akan tampil selama project Supabase masih aktif. Setelah semuanya aman, unggah ulang foto lewat Admin agar tidak bergantung pada Supabase.</p></div>
+</div>
+<script src="config.js"></script><script src="firebase-db.js"></script>
+<script>
+const db=firebaseDb(CONFIG),$=i=>document.getElementById(i);
+const T=[["settings","settings","Pengaturan (settings)"],["categories","categories","Kategori"],["highlights","highlights","Keunggulan & langkah"],["products","products","Produk"],["product_media","product_media","Media produk"],["packages","packages","Paket"],["testimonials","testimonials","Testimoni"],["gallery","gallery","Galeri"],["faqs","faqs","FAQ"],["sales","sales","Transaksi (sales)"],["stock_history","stock_history","Riwayat stok"]];
+$("fields").innerHTML=T.map(([t,c,l])=>`<label>${l} <code>${t}</code></label><textarea id="t_${t}" placeholder="[ {...}, {...} ]"></textarea>`).join("");
+const log=(m,e)=>{const d=document.createElement("div");if(e)d.className="err";d.textContent=m;$("log").appendChild(d)};
+$("lg").onclick=async()=>{const r=await db.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});if(r.error)return $("ls").textContent="Gagal masuk: "+r.error.message;$("ls").textContent="Berhasil masuk";$("go").disabled=false};
+$("go").onclick=async()=>{$("go").disabled=true;$("log").textContent="";
+ const {fs,fdb}=await db.raw();const clean=o=>{const r={};for(const k in o)if(o[k]!==undefined)r[k]=o[k];return r};
+ for(const [t,c] of T){const raw=$("t_"+t).value.trim();if(!raw||raw==="null"){log("- "+t+": dilewati");continue}
+  let rows;try{rows=JSON.parse(raw)}catch(e){log("x "+t+": JSON tidak valid ("+e.message+")",1);continue}
+  if(!Array.isArray(rows)){log("x "+t+": harus berupa daftar [ ... ]",1);continue}
+  try{
+   if(t==="settings"){const o={};rows.forEach(r=>{if(r.key)o[r.key]=r.value});await fs.setDoc(fs.doc(fdb,"settings","main"),o,{merge:true});log("v settings: "+Object.keys(o).length+" pengaturan")}
+   else{let n=0;for(const r of rows){const id=r.id||undefined,d=clean({...r});delete d.id;if(id)await fs.setDoc(fs.doc(fdb,c,id),d);else await fs.addDoc(fs.collection(fdb,c),d);n++}log("v "+t+": "+n+" data")}
+  }catch(e){log("x "+t+": "+e.message,1)}}
+ log("Selesai. Periksa Firestore Console, lalu buka admin.");$("go").disabled=false};
+</script></body></html>

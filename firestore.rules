@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function prof() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isActive() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && prof().active == true;
+    }
+    function isOwner() { return isActive() && prof().role == 'owner'; }
+    function can(m, a) {
+      return isOwner() || (isActive() && ('perms' in prof()) && (m in prof().perms) && prof().perms[m][a] == true);
+    }
+    function onlyChanged(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow write: if isOwner();
+    }
+
+    match /settings/{doc} {
+      allow read: if true;
+      allow write: if can('pengaturan', 'edit');
+    }
+
+    match /products/{id} {
+      allow read: if resource.data.status == 'aktif' || can('produk', 'view');
+      allow create: if can('produk', 'create')
+        && request.resource.data.price is number && request.resource.data.price >= 0
+        && request.resource.data.stock is int && request.resource.data.stock >= 0;
+      allow update: if (can('produk', 'edit')
+          && request.resource.data.stock == resource.data.stock
+          && request.resource.data.price is number && request.resource.data.price >= 0)
+        || (can('stok', 'edit') && onlyChanged(['stock', 'updated_at'])
+          && request.resource.data.stock is int && request.resource.data.stock >= 0);
+      allow delete: if can('produk', 'delete');
+    }
+
+    match /product_media/{id} {
+      allow read: if true;
+      allow create: if can('produk', 'create') || can('produk', 'edit');
+      allow update: if can('produk', 'edit');
+      allow delete: if can('produk', 'delete') || can('produk', 'edit');
+    }
+
+    match /stock_history/{id} {
+      allow read: if can('stok', 'view');
+      allow create: if can('stok', 'edit');
+      allow update, delete: if false;
+    }
+
+    match /sales/{id} {
+      allow read: if can('laporan', 'view');
+      allow create: if can('stok', 'edit');
+      allow update: if can('stok', 'edit') && onlyChanged(['status']);
+      allow delete: if false;
+    }
+
+    match /packages/{id} {
+      allow read: if resource.data.active == true || can('paket', 'view');
+      allow create: if can('paket', 'create');
+      allow update: if can('paket', 'edit');
+      allow delete: if can('paket', 'delete');
+    }
+    match /testimonials/{id} {
+      allow read: if resource.data.published == true || can('testimoni', 'view');
+      allow create: if can('testimoni', 'create');
+      allow update: if can('testimoni', 'edit');
+      allow delete: if can('testimoni', 'delete');
+    }
+    match /gallery/{id} {
+      allow read: if resource.data.active == true || can('galeri', 'view');
+      allow create: if can('galeri', 'create');
+      allow update: if can('galeri', 'edit');
+      allow delete: if can('galeri', 'delete');
+    }
+    match /faqs/{id} {
+      allow read: if resource.data.active == true || can('faq', 'view');
+      allow create: if can('faq', 'create');
+      allow update: if can('faq', 'edit');
+      allow delete: if can('faq', 'delete');
+    }
+    match /categories/{id} {
+      allow read: if resource.data.active == true || can('pengaturan', 'view');
+      allow write: if can('pengaturan', 'edit');
+    }
+    match /highlights/{id} {
+      allow read: if resource.data.active == true || can('pengaturan', 'view');
+      allow write: if can('pengaturan', 'edit');
+    }
+  }
+}

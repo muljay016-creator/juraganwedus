@@ -1,9 +1,20 @@
-window.FIREBASE_CONFIG = {
-  apiKey: "AIzaSyCd9fz2mXbdD0w5t254WZVHs9Ov-RtgYqg",
-  authDomain: "juragan-kambing-8f244.firebaseapp.com",
-  projectId: "juragan-kambing-8f244",
-  storageBucket: "juragan-kambing-8f244.firebasestorage.app",
-  messagingSenderId: "614408990395",
-  appId: "1:614408990395:web:3608e7690448ab93d3439e",
-  measurementId: "G-EQ0849GN6V"
+// ISI 2 BAGIAN INI SAJA. Semua isi website lain diatur di Admin > Pengaturan.
+const CONFIG={
+  // 1) Firebase Console > Project settings > Your apps > Web app > firebaseConfig
+  FIREBASE:{
+    apiKey:"ISI_API_KEY",
+    authDomain:"ISI_PROJECT.firebaseapp.com",
+    projectId:"ISI_PROJECT_ID",
+    storageBucket:"ISI_PROJECT.firebasestorage.app",
+    messagingSenderId:"ISI",
+    appId:"ISI_APP_ID"
+  },
+  // 2) Tempat foto & video.
+  //    "cloudinary" = gratis tanpa kartu kredit (disarankan untuk paket Spark)
+  //    "firebase"   = Firebase Storage (WAJIB paket Blaze)
+  MEDIA:{
+    mode:"cloudinary",
+    cloudName:"ISI_CLOUD_NAME",       // dari dashboard Cloudinary
+    uploadPreset:"ISI_UPLOAD_PRESET"  // preset bertipe Unsigned
+  }
 };
